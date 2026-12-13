@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Abandon All Hope · Limbo / The Pit Boss</title>
+<title>Abandon All Hope · The Limbo Cabinet</title>
 <meta name="claude:search" content="A playable prototype of a video slot machine themed on the circles of Hell from the medieval poem. The player inserts bills, a player card and cash-out tickets, spins five reels, triggers free spins and a hold-and-spin coin feature, buys bonuses, and touches areas of the top box that change the odds slightly. Low-resolution pixel look inside a dark casino cabinet.">
 
 <style>
@@ -257,20 +257,27 @@ aside{margin-top:24px;gap:12px;display:grid}
 #rewardNote{margin:10px 0}
 
 </style>
+<link rel="stylesheet" href="cabinet-ui.css?v=0.5.2">
 </head>
 <body>
+<header class="casino-header"><h1 class="wordmark">Abandon All Hope<small>THE INFERNAL AMUSEMENT COMPANY · EST. 1300</small></h1><span class="build-tag">THE LIMBO CABINET / 0.5</span></header>
 <div class="wrap">
  <main id="machine"><div class="location"><span>Circle I / Limbo Casino</span><span>Entry floor</span><a href="#pockets">Pockets ↓</a></div>
   <div class="cab" id="cab"><i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+   <section class="stage3d" id="stage3d" aria-label="Three-dimensional slot machine" hidden>
+    <div class="viewbar"><span class="stage-label">CABINET 0413</span><div class="view-buttons"><button id="viewPlay" aria-pressed="true">Cabinet</button><button id="viewReels" aria-pressed="false">Reels</button><button id="viewInspect" aria-pressed="false">Inspect cabinet</button><button id="viewReset" aria-label="Reset cabinet camera" hidden>Reset view</button></div></div>
+    <div id="scene" role="group" tabindex="0" aria-label="3D slot machine. Tap the cabinet buttons or use the controls below. Space spins or stops the reels."></div>
+    <div class="scene-hint" id="sceneHint">Tap the buttons or pull the lever. Inspect to look around.</div>
+   </section>
+   <p id="renderNote" class="render-note" role="status" hidden></p>
    <div class="marquee"><h1>Abandon All Hope</h1><div class="sub">20 lines · machine 0413 · circle I</div></div>
    <div class="glass"><canvas id="top" width="320" height="150" aria-label="Top box artwork. Some areas respond to touch."></canvas></div>
+   <div id="featureRail" class="feature-rail" aria-live="polite"><div class="fhead" id="fhead"></div><div class="banner" id="banner"></div></div>
    <div class="ladder" id="ladder"></div>
    <div class="glass screen" id="screen">
     <canvas id="reels" width="320" height="192" aria-label="Reels"></canvas>
-    <div class="fhead" id="fhead"></div>
-    <div class="banner" id="banner"></div>
-    <div class="ov" id="help" role="dialog" aria-label="Paytable and rules"></div>
-    <div class="ov" id="buy" role="dialog" aria-label="Buy a bonus"></div>
+    <div class="ov" id="help" role="dialog" aria-modal="true" aria-label="Paytable and rules"></div>
+    <div class="ov" id="buy" role="dialog" aria-modal="true" aria-label="Buy a bonus"></div>
    </div>
    <div class="status" id="status" aria-live="polite">Insert bills or a ticket</div>
    <div class="meters">
@@ -330,9 +337,12 @@ aside{margin-top:24px;gap:12px;display:grid}
   <section class="card dev">
    <details id="devd"><summary>Designer tools (not shown to players)</summary><div id="dev"></div></details>
   </section>
-  <div class="foot">Prototype 0.4 · Fictional credits only. Space: spin / stop · ↑ ↓: bet. Sound plays after your first click. <button class="btn" id="bNewVisit" style="min-height:32px;padding:4px 8px">Restart visit</button> <button class="btn" id="bMute" style="min-height:32px;padding:4px 10px">Sound on</button></div>
+  <div class="foot">Prototype 0.5 · Fictional credits only. Space: spin / stop · ↑ ↓: bet. Sound plays after your first click. <button class="btn" id="bNewVisit" style="min-height:32px;padding:4px 8px">Restart visit</button> <button class="btn" id="bMute" style="min-height:32px;padding:4px 10px">Sound on</button></div>
  </aside>
 </div>
+<script src="vendor/three.min.js"></script>
+<script src="software-renderer.js?v=0.5.2"></script>
+<script src="cabinet-3d.js?v=0.5.2"></script>
 <script>
 /*
  * Slot math engine for the "Abandon All Hope" prototype.
@@ -773,24 +783,57 @@ function drawHold(c, now) {
   }
   if (H.collectIx != null) { const k = H.order[H.collectIx]; if (k != null) { c.strokeStyle = '#ffe08a'; c.lineWidth = 4; c.strokeRect(Math.floor(k / 3) * 64 + 1, (k % 3) * 64 + 1, 62, 62); } }
 }
-// reel motion: each reel scrolls down and settles on its stop with a small bounce
+// Mechanical reel motion. Presentation never draws from the game RNG.
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 function startSpin(stops, set, opts = {}) {
-  V.set = set; const t0 = performance.now(), n = DEF.reels[set].map(s => s.length);
-  const d = [], from = [];
-  let extra = 0;
-  for (let r = 0; r < 5; r++) { if (opts.tease && opts.tease[r]) extra += 900; d.push((S.hurry ? 250 : 650) + r * (S.hurry ? 60 : 180) + extra); from.push(stops[r] + n[r] * (3 + r)); }
-  V.anim = { t0, d, from, to: stops, done: [0, 0, 0, 0, 0] };
-  V.tease = opts.tease || [];
-  return new Promise(res => { V.anim.res = res; });
+  const t0=performance.now(), n=DEF.reels[set].map(s=>s.length), from=V.pos.slice();
+  V.set=set;
+  const d=[], to=[]; let extra=0;
+  for(let r=0;r<5;r++) {
+    const minimum=18+r*4;
+    const travel=minimum+((from[r]-minimum-stops[r])%n[r]+n[r])%n[r];
+    if(opts.tease?.[r]) extra+=550;
+    to[r]=from[r]-travel;
+    d[r]=reducedMotion.matches ? 220+r*80 : (S.hurry?300:1500)+r*240+extra+Math.max(0,travel-50)*8;
+  }
+  V.anim={t0, starts:[t0,t0,t0,t0,t0],d,from,to,stops:stops.slice(),done:[0,0,0,0,0],braking:[]};
+  V.tease=opts.tease||[];
+  return new Promise(res=>{V.anim.res=res;});
 }
-function easeBack(t) { const s = .9; t -= 1; return t * t * ((s + 1) * t + s) + 1; }
-function reelPos(r, now) { const a = V.anim, t = Math.min(1, (now - a.t0) / a.d[r]); return a.to[r] + (a.from[r] - a.to[r]) * (1 - easeBack(t)); }
-function slam() { if (!V.anim) return; const now = performance.now(); V.anim.d = V.anim.d.map((d, r) => Math.min(d, now - V.anim.t0 + 40 + r * 25)); }
+function reelTravel(t) {
+  const up=.14, down=.44, area=1-up/2-down/2;
+  if(t<up) return t*t/(2*up*area);
+  if(t<1-down) return (t-up/2)/area;
+  const u=(t-(1-down))/down;
+  return (1-down-up/2+down*(u-u*u/2))/area;
+}
+function reelPos(r, now) {
+  const a=V.anim;
+  if(a.done[r]) return V.pos[r];
+  const t=Math.max(0,Math.min(1,(now-a.starts[r])/a.d[r]));
+  if(reducedMotion.matches) return t<1?a.from[r]:a.to[r];
+  const k=a.braking[r]?1-Math.pow(1-t,3):reelTravel(t);
+  const settle=t>.88?Math.sin((t-.88)/.12*Math.PI)*.065:0;
+  return a.from[r]+(a.to[r]-a.from[r])*k-settle;
+}
+function slam() {
+  const a=V.anim; if(!a)return;
+  const now=performance.now(), current=a.from.map((_,r)=>reelPos(r,now));
+  for(let r=0;r<5;r++) if(!a.done[r]&&!a.braking[r]) {
+    const remaining=Math.max(1,a.d[r]-(now-a.starts[r]));
+    a.from[r]=current[r]; a.starts[r]=now;
+    a.d[r]=Math.min(remaining,180+r*45); a.braking[r]=true;
+  }
+}
 function tickReels(now) {
-  const a = V.anim; if (!a) return;
-  let all = true;
-  for (let r = 0; r < 5; r++) { if (!a.done[r] && now - a.t0 >= a.d[r]) { a.done[r] = 1; V.pos[r] = a.to[r]; A.stop(); if (a.onStop) a.onStop(r); } if (!a.done[r]) all = false; }
-  if (all) { V.anim = null; a.res(); }
+  const a=V.anim;if(!a)return; let all=true;
+  for(let r=0;r<5;r++) {
+    if(!a.done[r]&&now-a.starts[r]>=a.d[r]) {
+      a.done[r]=1; V.pos[r]=a.stops[r]; A.stop(); if(a.onStop)a.onStop(r);
+    }
+    if(!a.done[r]) all=false;
+  }
+  if(all){V.anim=null;a.res();}
 }
 
 // ---------- top box ----------
@@ -851,9 +894,8 @@ function drawTop(now){
  for(let i=ripples.length-1;i>=0;i--){const r=ripples[i],a=(now-r.t)/600;if(a>1){ripples.splice(i,1);continue;}c.strokeStyle='rgba(255,230,190,'+(1-a)+')';c.lineWidth=1;c.beginPath();c.arc(r.x,r.y,3+a*16,0,7);c.stroke();}
 }
 const DITHER = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 2; const c = cv.getContext('2d'); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(0, 0, 1, 1); c.fillRect(1, 1, 1, 1); return TC.createPattern(cv, 'repeat'); })();
-$('top').addEventListener('pointerdown', e => {
+function touchTop(x, y) {
   A.init();
-  const b = e.currentTarget.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 320, y = (e.clientY - b.top) / b.height * 150;
   ripples.push({ x, y, t: performance.now() });
   A.tone(220, .06, 'sine', .05);
   const z = ZONES.find(z => z.hit(x, y));
@@ -863,6 +905,10 @@ $('top').addEventListener('pointerdown', e => {
   if (S.touches.length > 8) { S.watchedUntil = S.spinNo + 30; S.active = {}; S.touches = []; S.progress.clue=0; S.ritual.cardSpin=null; S.ritual.latch=null; floorMsg(); save(); renderDev(); return; }
   if (z && z.mod && !S.active[z.mod]) { S.active[z.mod] = DEF.modifiers[z.mod].spins; A.tone(440, .3, 'triangle', .05, 880); renderDev(); }
   touchClue(z);
+}
+$('top').addEventListener('pointerdown', e => {
+  const b = e.currentTarget.getBoundingClientRect();
+  if (b.width && b.height) touchTop((e.clientX - b.left) / b.width * 320, (e.clientY - b.top) / b.height * 150);
 });
 function floorMsg() { $('floor').textContent = S.spinNo < S.watchedUntil ? 'A floor attendant is standing behind your chair, watching your hands.' : ''; }
 
@@ -1097,22 +1143,37 @@ function openHelp() {
    <p>20 lines, pays left to right on adjacent reels, highest win per line. Line wins are multiplied by the line bet. Maximum win ${DEF.maxWinX.toLocaleString()}x the bet. Malfunction voids all pays and plays.</p></div>
    <button class="btn" id="hClose">Back to game</button>`;
   ov.querySelectorAll('canvas').forEach(cv => cv.getContext('2d').drawImage(art(cv.dataset.s), 0, 0));
-  ov.classList.add('on'); $('hClose').onclick = () => ov.classList.remove('on'); $('hClose').focus();
+  ov.classList.add('on'); $('hClose').onclick = () => closePanel(ov); $('hClose').focus();
 }
 function openBuy() {
   const bet = curBet(), ov = $('buy');
   const o = k => { const b = DEF.bonusBuy[k], c = b.priceX * bet; return `<button class="opt" data-k="${k}" ${S.credits < c ? 'disabled' : ''}><b>${k === 'fs' ? DEF.freeSpins.name : DEF.holdSpin.name}</b>${k === 'fs' ? 'Free spins with Virgil multipliers' : 'Hold and spin, 6 or more Obols'}<br>${money(c)}</button>`; };
   ov.innerHTML = `<h3>Buy a bonus</h3><p>Price at the current bet of ${money(bet)}. The cost is taken from your credit.</p><div class="opts">${o('fs')}${o('hs')}</div><button class="btn" id="bClose">Cancel</button>`;
   ov.classList.add('on');
-  ov.querySelectorAll('.opt').forEach(b => b.onclick = () => { ov.classList.remove('on'); play('buy-' + b.dataset.k); });
-  $('bClose').onclick = () => ov.classList.remove('on');
+  ov.querySelectorAll('.opt').forEach(b => b.onclick = () => { closePanel(ov); play('buy-' + b.dataset.k); });
+  $('bClose').onclick = () => closePanel(ov); $('bClose').focus();
 }
+function closePanel(panel) {
+  panel.classList.remove('on');
+  $(panel.id === 'help' ? 'bHelp' : 'bBuy').focus({preventScroll:true});
+}
+document.addEventListener('keydown', e => {
+  const panel = document.querySelector('.ov.on');
+  if (!panel) return;
+  if (e.key === 'Escape') { e.preventDefault(); closePanel(panel); }
+  if (e.key === 'Tab') {
+    const targets = [...panel.querySelectorAll('button:not(:disabled),[tabindex="0"]')];
+    const first=targets[0], last=targets[targets.length-1];
+    if (e.shiftKey && document.activeElement===first) { e.preventDefault(); last?.focus(); }
+    else if (!e.shiftKey && document.activeElement===last) { e.preventDefault(); first?.focus(); }
+  }
+});
 $('bHelp').onclick = openHelp; $('bBuy').onclick = openBuy;
 $('bSpin').onclick = handleSpin;
 $('bUp').onclick = () => { S.betIx = Math.min(DEF.betLadder.length - 1, S.betIx + 1); A.init(); A.click(); renderMoney(); };
 $('bDown').onclick = () => { S.betIx = Math.max(0, S.betIx - 1); A.init(); A.click(); renderMoney(); };
 document.addEventListener('keydown', e => {
-  if (e.target.closest && e.target.closest('input,textarea,button,[role=button],summary')) return;
+  if (document.querySelector('.ov.on') || (e.target.closest && e.target.closest('input,textarea,button,[role=button],summary'))) return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && !$('help').classList.contains('on') && !$('buy').classList.contains('on')) handleSpin(); }
   if (e.key === 'ArrowUp' && !S.busy) $('bUp').click(); if (e.key === 'ArrowDown' && !S.busy) $('bDown').click();
 });
@@ -1150,7 +1211,73 @@ function renderDev() {
 $('devd').addEventListener('toggle', renderDev);
 
 // ---------- loop and start ----------
-function frame(now) { tickReels(now); if ($("cab").dataset.mode !== V.mode) $("cab").dataset.mode=V.mode; drawReels(now); drawTop(now); requestAnimationFrame(frame); }
+let cabinet3D=null;
+function initCabinet() {
+  try {
+    if(!window.InfernalCabinet || !window.THREE) throw new Error('3D renderer unavailable');
+    $('stage3d').hidden=false;
+    document.body.classList.add('has-3d');
+    drawTop(performance.now());drawReels(performance.now());
+    cabinet3D=new InfernalCabinet({
+      mount:$('scene'),topCanvas:$('top'),reelCanvas:$('reels'),sprites:SPRITES,
+      onTopTouch:({x,y})=>{if(!document.querySelector('.ov.on'))touchTop(x,y);},
+      onAction:id=>{
+        if(document.querySelector('.ov.on')) return;
+        if(id==='cardIn') { (S.card.in?$('cardIn'):$('pcard')).click(); return; }
+        if(id==='billSlit') {
+          $('pockets').scrollIntoView({behavior:reducedMotion.matches?'instant':'smooth',block:'center'});
+          document.querySelector('.bill[aria-disabled="false"]')?.focus({preventScroll:true});return;
+        }
+        if(id==='printSlit') { if(S.pending)takeTicket();return; }
+        const button=$(id); if(button&&!button.disabled)button.click();
+      },
+      onViewChange:view=>{
+        $('viewPlay').setAttribute('aria-pressed',view==='play');
+        $('viewReels').setAttribute('aria-pressed',view==='reels');
+        $('viewInspect').setAttribute('aria-pressed',view==='inspect');
+        $('viewReset').hidden=view!=='inspect';
+        $('sceneHint').textContent=view==='inspect'?'Drag to turn the cabinet · Cabinet or Reels to return.':view==='reels'?'A closer look at the reels · Tap the buttons to play.':'Tap buttons or pull the lever · Reels for a closer look.';
+      }
+    });
+    window.cabinet3D=cabinet3D;
+    $('viewPlay').onclick=()=>cabinet3D.setView('play');
+    $('viewReels').onclick=()=>cabinet3D.setView('reels');
+    $('viewInspect').onclick=()=>cabinet3D.setView('inspect');
+    $('viewReset').onclick=()=>cabinet3D.resetView();
+    if(window.matchMedia('(max-width: 600px)').matches)cabinet3D.setView('reels');
+    $('scene').addEventListener('webglcontextlost',()=>fallback3D('3D display interrupted. The classic cabinet is active.'),{once:true,capture:true});
+  } catch(error) {
+    console.warn('Cabinet renderer fallback:',error);
+    fallback3D('3D is unavailable on this browser. The classic cabinet is active.');
+  }
+}
+function fallback3D(message) {
+  const scene=cabinet3D;cabinet3D=null;window.cabinet3D=null;
+  scene?.dispose();document.body.classList.remove('has-3d');$('stage3d').hidden=true;
+  $('renderNote').textContent=message;$('renderNote').hidden=false;
+}
+function frame(now) {
+  tickReels(now);
+  if($('cab').dataset.mode!==V.mode)$('cab').dataset.mode=V.mode;
+  if(!document.hidden) {
+    drawReels(now);drawTop(now);
+    if(cabinet3D) {
+      const bet=curBet();
+      cabinet3D.update({
+        positions:V.pos.map((p,r)=>V.anim?reelPos(r,now):p),strips:DEF.reels[V.set],
+        landed:V.pos.map((_,r)=>!V.anim||!!V.anim.done[r]),mode:V.mode,
+        coinLabels:V.coinLabels,scrollLabels:V.scrollLabels,mults:V.mults,
+        wins:V.wins,winIx:V.winIx,lines:DEF.lines,bet,credits:S.credits,win:S.win,
+        featureText:$('banner').classList.contains('on')?$('banner').textContent:($('fhead').classList.contains('on')?$('fhead').textContent:''),
+        statusText:$('status').textContent,
+        jackpots:[['GRAND',DEF.holdSpin.grandMult],['MAJOR',jpX('MAJOR')],['MINOR',jpX('MINOR')],['MINI',jpX('MINI')]].map(([label,x])=>({label,value:money(x*bet),amount:x*bet})),
+        busy:S.busy,cardIn:S.card.in,reducedMotion:reducedMotion.matches
+      });
+      cabinet3D.render(now);
+    }
+  }
+  requestAnimationFrame(frame);
+}
 (async () => {
   DEF = {
  "id": "abandon_all_hope",
@@ -1771,6 +1898,7 @@ function frame(now) { tickReels(now); if ($("cab").dataset.mode !== V.mode) $("c
   V.scrollLabels = Object.fromEntries(Object.keys(DEF.reels.base).map(r => [r, DEF.reels.base[r].map(s => s === 'CO' ? M.drawCoin(M.coinCum, DEF.coin.values) : null)]));
   V.pos = DEF.reels.base.map(s => Math.floor(Math.random() * s.length));
   renderMoney(); floorMsg(); status(S.credits ? 'Play 20 lines' : 'Insert bills or a ticket');
+  initCabinet();
   requestAnimationFrame(frame);
 })();
 }
