@@ -22,7 +22,13 @@
       this.goalYaw = this.yaw; this.goalPitch = this.pitch;
       this.pickables = []; this.hitTargets = {}; this.ownedTextures = [];
       this._renderCount = 0; this._lastRender = 0; this._surfaceCache = {};
-      this.renderer = new T.WebGLRenderer({antialias: false, alpha: false, powerPreference: 'high-performance'});
+      try {
+        this.renderer = new T.WebGLRenderer({antialias: false, alpha: false, powerPreference: 'high-performance'});
+      } catch (error) {
+        if (!window.InfernalSoftwareRenderer) throw error;
+        this.renderer = new window.InfernalSoftwareRenderer({antialias: false, alpha: false});
+      }
+      this.isSoftware = !!this.renderer.isSoftwareRenderer;
       this.renderer.setPixelRatio(1);
       this.renderer.outputColorSpace = T.SRGBColorSpace;
       this.renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -191,9 +197,9 @@
       this._bolt(-1.05, .93, 1.205, .064);
       for (let i = 0; i < 6; i++) this._box(.36, .018, .02, -1.05, .73 + i * .045, 1.205, this.mat.black);
       // Sloped console, physically depressed buttons, and three readable meter windows.
-      const deck = this._box(3.91, .18, .91, 0, 1.96, 1.04, this.mat.bronze); deck.rotation.x = -.49;
-      const deckTop = this._box(3.68, .035, .84, 0, 2.05, 1.07, this.mat.woodDark); deckTop.rotation.x = -.49;
-      this._box(3.93, .12, .16, 0, 1.77, 1.48, this.mat.brass);
+      const deck = this._box(3.91, .18, .91, 0, 1.76, 1.04, this.mat.bronze); deck.rotation.x = .49;
+      const deckTop = this._box(3.68, .035, .84, 0, 1.85, 1.07, this.mat.woodDark); deckTop.rotation.x = .49;
+      this._box(3.93, .12, .16, 0, 1.57, 1.48, this.mat.brass);
       this._box(3.89, .34, .19, 0, 2.04, .79, this.mat.woodDark);
       this.meterSurfaces = [];
       ['CREDIT', 'BET', 'WIN'].forEach((name, i) => {
@@ -209,7 +215,7 @@
         ['bCash', 'CASH', .77, .31, this.mat.brassLight], ['bSpin', 'SPIN', 1.37, .45, this.mat.red]
       ];
       defs.forEach(([action, title, x, radius, material]) => {
-        const group = new T.Group(); group.position.set(x - .17, 1.986, 1.30); group.rotation.x = -.49; this.machine.add(group);
+        const group = new T.Group(); group.position.set(x - .17, 1.752, 1.30); group.rotation.x = .49; this.machine.add(group);
         const surround = this._cylinder(radius * .56 + .026, radius * .56 + .026, .07, 0, .015, 0, this.mat.black, 8, group);
         const button = this._cylinder(radius * .55, radius * .55, .095, 0, .08, 0, material, 8, group);
         this._interact(button, action);
@@ -220,7 +226,7 @@
         this._interact(surface.mesh, action);
         this.buttons.push({button, label: surface.mesh, action, downUntil: 0});
       });
-      this._label('20 LINES · ONE WAY DOWN', 1.82, .16, -.65, 1.66, 1.50, {height: 32, fontSize: 16, bg: '#41382b', color: '#c6af80', border: '#41382b'});
+      this._label('20 LINES · ONE WAY DOWN', 1.82, .075, -.65, 1.57, 1.566, {height: 32, fontSize: 16, bg: '#41382b', color: '#c6af80', border: '#41382b'});
       // Reader and bill slot live in the lower apron, directly clickable.
       const reader = this._label(['REWARDS', 'INSERT CARD'], .83, .31, -.91, 1.37, 1.165, {width: 160, height: 64, fontSize: 17, lineHeight: 21, bg: '#10241c', color: '#acbda0', border: '#60735b'});
       this.readerSurface = reader; this._interact(reader.mesh, 'cardIn');
@@ -237,7 +243,7 @@
       const axle = this._cylinder(.19, .19, .46, 2.30, 2.94, -.12, this.mat.brass, 8); axle.rotation.z = Math.PI / 2;
       this.lever = new T.Group(); this.lever.position.set(2.52, 2.94, -.12); this.machine.add(this.lever);
       this._cylinder(.052, .065, 1.25, 0, .57, 0, this.mat.brassLight, 6, this.lever);
-      const knob = new T.Mesh(new T.IcosahedronGeometry(.22, 0), this.mat.red); knob.position.y = 1.22; knob.castShadow = true; this.lever.add(knob); this._interact(knob, 'bSpin');
+      const knob = new T.Mesh(new T.IcosahedronGeometry(.22, 0), this.mat.red); knob.position.y = 1.22; knob.castShadow = true; knob.userData.lever = true; this.lever.add(knob); this._interact(knob, 'bSpin');
       // Upper cabinet, jackpots, dedicated feature rail and original interactive top-box art.
       this._box(3.74, 2.43, .26, 0, 5.42, .43, this.mat.woodDark);
       this._frame(0, 5.33, .64, 3.29, 1.54, .1, this.mat.bronze);
@@ -254,7 +260,10 @@
         this.jackpotSurfaces.push(this._surface(this._canvas(144, 64), .75, .235, x, 4.43, .715, 'jackpot-' + i));
       }
       const crown = this._label(['ABANDON ALL HOPE', 'THE INFERNAL AMUSEMENT COMPANY'], 3.38, .49, 0, 6.52, .62, {width: 640, height: 104, fontSize: 45, lineHeight: 44, font: 'Georgia,serif', bg: '#301e16', color: '#e4c48c', border: '#8f7148'});
-      const cc = crown.ctx; cc.fillStyle = '#301e16'; cc.fillRect(10, 65, 620, 30); cc.fillStyle = '#aa8f60'; cc.font = '16px monospace'; cc.fillText('THE INFERNAL AMUSEMENT COMPANY', 320, 81); crown.texture.needsUpdate = true;
+      const cc = crown.ctx; cc.fillStyle = '#301e16'; cc.fillRect(0, 0, 640, 104);
+      cc.strokeStyle = '#8f7148'; cc.lineWidth = 2; cc.strokeRect(3, 3, 634, 98);
+      cc.fillStyle = '#e4c48c'; cc.font = 'bold 45px Georgia,serif'; cc.fillText('ABANDON ALL HOPE', 320, 35, 614);
+      cc.fillStyle = '#aa8f60'; cc.font = '16px monospace'; cc.fillText('THE INFERNAL AMUSEMENT COMPANY', 320, 81); crown.texture.needsUpdate = true;
       this._frame(0, 6.52, .59, 3.38, .49, .095, this.mat.brass);
       for (const side of [-1, 1]) {
         for (let i = 0; i < 6; i++) {
@@ -309,7 +318,7 @@
       // The coin feature replaces the mechanical view with its own inset bonus screen.
       this.holdSurface = this._surface(this.options.reelCanvas, 3.27, 1.49, 0, REEL_Y, .695, 'hold-screen');
       this.holdSurface.mesh.visible = false;
-      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(18), 3));
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(21), 3));
       this.payline = new T.Line(geo, new T.LineBasicMaterial({color: 0xefc36d, depthTest: true})); this.payline.visible = false; this.machine.add(this.payline);
       this.winFrames = [];
       for (let r = 0; r < 5; r++) for (let h = 0; h < 3; h++) {
@@ -350,6 +359,7 @@
       const s = this.state;
       const reduced = !!s.reducedMotion;
       this.cardMesh.visible = !!s.cardIn;
+      this.hitTargets.cardIn = s.cardIn ? this.cardMesh : this.readerSurface.mesh;
       if (s.mode === 'hold') {
         this.reelGroup.visible = false; this.holdSurface.mesh.visible = true; this.holdSurface.texture.needsUpdate = true;
       } else {
@@ -375,10 +385,11 @@
       this.winFrames.forEach((mesh, i) => { mesh.visible = !!(atRest && w && w.cells && w.cells.some(([r, h]) => r * 3 + h === i)); });
       if (atRest && w && w.line != null && s.lines[w.line]) {
         const line = s.lines[w.line], arr = this.payline.geometry.attributes.position.array;
-        const points = line.map((h, r) => new T.Vector3((r - 2) * .654, REEL_Y + RADIUS * Math.sin((1 - h) * STEP), REEL_Z + RADIUS * Math.cos((1 - h) * STEP) + .021));
-        // Six points add a small lead-in without reallocating a geometry each frame.
+        const points = line.map((h, r) => new T.Vector3((r - 2) * .654, REEL_Y + RADIUS * Math.sin((1 - h) * STEP), .715));
+        // One polyline runs across the glass, with a lead-in at either side.
         arr.set([points[0].x - .28, points[0].y, points[0].z], 0);
         points.forEach((v, i) => arr.set([v.x, v.y, v.z], (i + 1) * 3));
+        arr.set([points[4].x + .28, points[4].y, points[4].z], 18);
         this.payline.geometry.attributes.position.needsUpdate = true; this.payline.geometry.computeBoundingSphere(); this.payline.visible = true;
       } else this.payline.visible = false;
       this._reducedMotion = reduced;
@@ -393,11 +404,16 @@
         c.fillStyle = '#8b9b79'; c.font = '16px monospace'; c.textAlign = 'center'; c.fillText(['CREDIT', 'BET', 'WIN'][i], 128, 21);
         c.fillStyle = i === 2 && value > 0 ? '#e2ca91' : '#c4d0a2'; c.font = 'bold 40px monospace'; c.fillText(text, 128, 64, 242); surface.texture.needsUpdate = true;
       });
-      const text = (s.featureText || (s.mode === 'free' ? 'FREE SPINS' : '20 PAYLINES · THREE REEL ROWS')).replace(/\s+/g, ' ').trim();
+      const text = (s.featureText || (s.mode === 'free' ? 'FREE SPINS' : '20 PAYLINES · FORTUNE FAVORS THE DAMNED')).replace(/\s+/g, ' ').trim();
       if (this.featureSurface.key !== text) {
         const surf = this.featureSurface, c = surf.ctx; surf.key = text;
         c.fillStyle = '#111c16'; c.fillRect(0, 0, 640, 64); c.fillStyle = '#c9b887'; c.font = 'bold 23px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(text, 320, 33, 618); surf.texture.needsUpdate = true;
+        if (text.length > 48) {
+          const split = text.lastIndexOf(' ', Math.ceil(text.length / 2));
+          const lines = split > 0 ? [text.slice(0, split), text.slice(split + 1)] : [text];
+          c.font = 'bold 20px monospace'; lines.forEach((line, i) => c.fillText(line, 320, 19 + i * 27, 618));
+        } else c.fillText(text, 320, 33, 618);
+        surf.texture.needsUpdate = true;
       }
       this.jackpotSurfaces.forEach((surface, i) => {
         const jp = s.jackpots[i] || {label: ['GRAND', 'MAJOR', 'MINOR', 'MINI'][i], value: ['500×', '100×', '25×', '10×'][i]};
@@ -431,10 +447,15 @@
       this.camera.lookAt(this.target); this.camera.updateMatrixWorld();
     }
     setView(view) {
-      this.view = view === 'inspect' ? 'inspect' : 'play';
+      this.view = ['play', 'reels', 'inspect'].includes(view) ? view : 'play';
       this.canvas.style.touchAction = this.view === 'inspect' ? 'none' : 'pan-y';
-      if (this.view === 'play') { this.goalYaw = .065; this.goalPitch = .055; this.distance = 11.7; }
-      else { this.goalYaw = .37; this.goalPitch = .13; }
+      if (this.view === 'reels') {
+        this.target.set(0, 3.15, 0); this.goalYaw = .025; this.goalPitch = .025; this.distance = 7;
+      } else {
+        this.target.set(0, 3.43, -.05); this.distance = 11.7;
+        this.goalYaw = this.view === 'inspect' ? .37 : .065;
+        this.goalPitch = this.view === 'inspect' ? .13 : .055;
+      }
       if (this._reducedMotion) { this.yaw = this.goalYaw; this.pitch = this.goalPitch; this._applyCamera(); }
       if (this.options.onViewChange) this.options.onViewChange(this.view);
     }
@@ -442,11 +463,17 @@
     _events() {
       this._down = (e) => {
         if (e.button !== 0 && e.pointerType !== 'touch') return;
-        this._gesture = {x: e.clientX, y: e.clientY, yaw: this.goalYaw, pitch: this.goalPitch, moved: false};
-        if (this.view === 'inspect') this.canvas.setPointerCapture(e.pointerId);
+        const hit = this.view !== 'inspect' ? this._pick(e.clientX, e.clientY) : null;
+        this._gesture = {x: e.clientX, y: e.clientY, yaw: this.goalYaw, pitch: this.goalPitch, moved: false, lever: !!(hit && hit.object.userData.lever), pull: 0};
+        if (this.view === 'inspect' || this._gesture.lever) this.canvas.setPointerCapture(e.pointerId);
       };
       this._move = (e) => {
-        if (this._gesture && this.view === 'inspect') {
+        if (this._gesture && this._gesture.lever) {
+          const dy = e.clientY - this._gesture.y;
+          this._gesture.pull = clamp(dy / (this.canvas.getBoundingClientRect().height * .16), 0, 1);
+          if (Math.abs(dy) > 5) this._gesture.moved = true;
+          e.preventDefault();
+        } else if (this._gesture && this.view === 'inspect') {
           const dx = e.clientX - this._gesture.x, dy = e.clientY - this._gesture.y;
           if (Math.abs(dx) + Math.abs(dy) > 5) this._gesture.moved = true;
           this.goalYaw = this._gesture.yaw - dx * .009;
@@ -458,6 +485,10 @@
       };
       this._up = (e) => {
         const g = this._gesture; this._gesture = null;
+        if (g && g.lever && g.pull >= .35) {
+          if (this.options.onAction) this.options.onAction('bSpin');
+          return;
+        }
         if (!g || g.moved || Math.abs(e.clientX - g.x) + Math.abs(e.clientY - g.y) > 8) return;
         const hit = this._pick(e.clientX, e.clientY); if (!hit) return;
         if (hit.object.userData.topArt) {
@@ -469,18 +500,27 @@
         }
       };
       this._cancel = () => { this._gesture = null; };
+      this._touchStart = (e) => {
+        if (this.view === 'inspect' || e.touches.length !== 1) return;
+        const hit = this._pick(e.touches[0].clientX, e.touches[0].clientY);
+        if (hit && hit.object.userData.lever) e.preventDefault();
+      };
       this._wheel = (e) => { if (this.view !== 'inspect') return; e.preventDefault(); this.distance = clamp(this.distance + e.deltaY * .008, 8.7, 14.5); };
       this.canvas.addEventListener('pointerdown', this._down);
       this.canvas.addEventListener('pointermove', this._move);
       this.canvas.addEventListener('pointerup', this._up);
       this.canvas.addEventListener('pointercancel', this._cancel);
       this.canvas.addEventListener('wheel', this._wheel, {passive: false});
+      this.canvas.addEventListener('touchstart', this._touchStart, {passive: false});
     }
     _pick(x, y) {
       const rect = this.canvas.getBoundingClientRect();
       this.pointer.set((x - rect.left) / rect.width * 2 - 1, -(y - rect.top) / rect.height * 2 + 1);
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      return this.raycaster.intersectObjects(this.pickables, false)[0];
+      const hits = this.raycaster.intersectObjects(this.machine.children, true);
+      // Respect the cabinet enclosure: a button cannot be tapped through its back.
+      const hit = hits.find(h => { for (let o = h.object; o; o = o.parent) if (!o.visible) return false; return true; });
+      return hit && (hit.object.userData.action || hit.object.userData.topArt) ? hit : null;
     }
     getHitPoint(name) {
       const mesh = this.hitTargets[name]; if (!mesh) return null;
@@ -496,7 +536,7 @@
       this.topSurface.texture.needsUpdate = true;
       if (this.holdSurface.mesh.visible) this.holdSurface.texture.needsUpdate = true;
       const spin = this.state.landed && !this.state.landed.every(Boolean);
-      const targetLever = spin && !this._reducedMotion ? .55 : 0;
+      const targetLever = this._gesture && this._gesture.lever ? this._gesture.pull * .9 : spin && !this._reducedMotion ? .55 : 0;
       this.lever.rotation.x += (targetLever - this.lever.rotation.x) * Math.min(1, delta / 95);
       for (const button of this.buttons) { const pressed = now < button.downUntil; button.button.position.y = pressed ? .045 : .08; button.label.position.y = pressed ? .095 : .13; }
       this.renderer.render(this.scene, this.camera); this._renderCount++;
@@ -506,7 +546,7 @@
     }
     dispose() {
       this._resizeObserver.disconnect(); document.removeEventListener('visibilitychange', this._visibility);
-      this.canvas.removeEventListener('pointerdown', this._down); this.canvas.removeEventListener('pointermove', this._move); this.canvas.removeEventListener('pointerup', this._up); this.canvas.removeEventListener('pointercancel', this._cancel); this.canvas.removeEventListener('wheel', this._wheel);
+      this.canvas.removeEventListener('pointerdown', this._down); this.canvas.removeEventListener('pointermove', this._move); this.canvas.removeEventListener('pointerup', this._up); this.canvas.removeEventListener('pointercancel', this._cancel); this.canvas.removeEventListener('wheel', this._wheel); this.canvas.removeEventListener('touchstart', this._touchStart);
       const geometries = new Set(), materials = new Set();
       this.scene.traverse(o => { if (o.geometry) geometries.add(o.geometry); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => materials.add(m)); });
       geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); this.ownedTextures.forEach(t => t.dispose());
