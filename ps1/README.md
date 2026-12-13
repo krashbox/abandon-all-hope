@@ -2,6 +2,8 @@
 
 A fictional slot-machine game in a low-poly, late-1990s casino. The v0.5 presentation adds a complete procedural 3D cabinet and mechanical reels to the existing Limbo game.
 
+**Target platform:** a desktop game for an eventual Steam release. This browser build is a playable development preview. Mouse/keyboard play and desktop readability take priority; the game design document will guide the production engine, packaging, and Steam integration.
+
 ## Play
 
 Serve this folder with any static web server, or use its GitHub Pages deployment. There is no build step and no runtime CDN dependency.
@@ -21,7 +23,7 @@ Open `http://localhost:8000`. Insert a bill from **Your pockets**, insert your r
 
 ## Model and rendering
 
-`cabinet-3d.js` constructs the geometry: shaped wood cheeks, brass rails, a crown and marquee, recessed reel aperture, sloped deck, six physical buttons, side lever (tap or drag to spin), reader, bill slot, ticket slot, coin door, and plinth. The model uses original embedded symbol sprites and original interactive top-box artwork from `index.html`; the wood grain and carpet textures are generated locally.
+`cabinet-3d.js` constructs the geometry: shaped wood cheeks, brass rails, a crown and marquee, recessed reel aperture, sloped deck, illuminated plastic buttons in recessed bezels, a larger SPIN/STOP lens, side lever (tap or drag to spin), reader, bill slot, ticket slot, coin door, and plinth. The model uses original embedded symbol sprites and original interactive top-box artwork from `index.html`; the wood grain and carpet textures are generated locally.
 
 Each of the five reels is a cylindrical drum with 16 physical symbol panels and four curved facets per panel. Panels rotate around the horizontal axle. Strip positions are mapped onto those panels and recycled behind the cabinet, so the visible symbols match the math engine's longer strips at every landing. This gives a visible curved drum without changing the stop distribution. Final coin amounts, free-spin multipliers, and winning lines use the resolved game result. The hold-and-spin feature uses its existing animated bonus display inside the same recessed opening.
 
