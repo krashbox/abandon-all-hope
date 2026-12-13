@@ -169,6 +169,19 @@
       this.reelLight = new T.PointLight(0xffe9bf, 1.8, 5, 2); this.reelLight.position.set(0, 3.4, 2.5); this.scene.add(this.reelLight);
       const ambientRed = new T.PointLight(0xba452c, 5, 9, 2); ambientRed.position.set(-4, 4, -3); this.scene.add(ambientRed);
     }
+    _controlShell(width, depth, height, material, parent, y) {
+      // Eight outline vertices produce a rectangular moulded key with clipped corners,
+      // while a single bevel catches the light like a plastic lens or chrome bezel.
+      const bevel = .010, w = width / 2 - bevel, d = depth / 2 - bevel, corner = .022;
+      const points = [[-w + corner, -d], [w - corner, -d], [w, -d + corner], [w, d - corner], [w - corner, d], [-w + corner, d], [-w, d - corner], [-w, -d + corner]];
+      const shape = new T.Shape(); points.forEach(([x, z], i) => i ? shape.lineTo(x, z) : shape.moveTo(x, z)); shape.closePath();
+      const body = height - bevel * 2;
+      const geometry = new T.ExtrudeGeometry(shape, {depth: body, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, steps: 1});
+      geometry.translate(0, 0, -body / 2); geometry.rotateX(-Math.PI / 2);
+      const mesh = new T.Mesh(geometry, material); mesh.position.y = y;
+      mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
+    }
+
     _cabinet() {
       // Thick cheek profiles: the cabinet has a back, bevelled shoulders and a sloping control deck.
       const profile = [[-.45, .34], [1.11, .34], [1.11, 1.30], [1.42, 1.63], [1.42, 1.89], [.77, 2.34], [.77, 4.08], [.52, 4.58], [.52, 6.50], [.17, 6.89], [-1.91, 6.89], [-2.1, 6.48], [-2.1, .34]];
@@ -209,21 +222,53 @@
         this.meterSurfaces.push(s);
       });
       this.buttons = [];
+      const chrome = this._mat(0x9b9d91, .82, .34);
+      const keyWell = this._mat(0x101513, .15, .7);
       const defs = [
-        ['bHelp', 'PAYS', -.97, .27, this.mat.ivory], ['bDown', '−', -.53, .27, this.mat.ivory],
-        ['bUp', '+', -.12, .27, this.mat.ivory], ['bBuy', 'BONUS', .31, .31, this.mat.green],
-        ['bCash', 'CASH', .77, .31, this.mat.brassLight], ['bSpin', 'SPIN', 1.37, .45, this.mat.red]
+        {action: 'bHelp', main: 'PAYS', sub: 'HELP', x: -1.14, width: .34, tone: '#e4e9d4', shade: '#819c8c', ink: '#1b342d'},
+        {action: 'bDown', main: '−', sub: 'BET', x: -.70, width: .34, tone: '#f2e8c1', shade: '#b09b60', ink: '#39341d'},
+        {action: 'bUp', main: '+', sub: 'BET', x: -.29, width: .34, tone: '#f2e8c1', shade: '#b09b60', ink: '#39341d'},
+        {action: 'bBuy', main: 'BONUS', sub: 'BUY', x: .14, width: .39, tone: '#ffd47d', shade: '#a86a24', ink: '#593a17'},
+        {action: 'bCash', main: 'CASH', sub: 'OUT', x: .60, width: .39, tone: '#bce5de', shade: '#438c87', ink: '#153e3a'},
+        {action: 'bSpin', main: 'SPIN', sub: 'STOP', x: 1.20, width: .56, tone: '#dc482c', shade: '#7c251e', ink: '#fff0c9'}
       ];
-      defs.forEach(([action, title, x, radius, material]) => {
-        const group = new T.Group(); group.position.set(x - .17, 1.752, 1.30); group.rotation.x = .49; this.machine.add(group);
-        const surround = this._cylinder(radius * .56 + .026, radius * .56 + .026, .07, 0, .015, 0, this.mat.black, 8, group);
-        const button = this._cylinder(radius * .55, radius * .55, .095, 0, .08, 0, material, 8, group);
-        this._interact(button, action);
-        const c = this._canvas(128, 64), ctx = c.getContext('2d');
-        ctx.fillStyle = action === 'bSpin' ? '#77392b' : action === 'bBuy' ? '#415c49' : '#c2ac83'; ctx.fillRect(0, 0, 128, 64);
-        ctx.fillStyle = action === 'bSpin' || action === 'bBuy' ? '#f0ddb8' : '#24251e'; ctx.font = 'bold ' + (title.length > 3 ? 25 : 36) + 'px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(title, 64, 34);
-        const surface = this._surface(c, radius * .84, radius * .45, 0, .13, 0, null, group); surface.mesh.rotation.x = -Math.PI / 2;
-        this._interact(surface.mesh, action);
+      defs.forEach(def => {
+        const {action, main, sub, x, width, tone, shade, ink} = def;
+        const group = new T.Group(); group.name = action + '-housing'; group.position.set(x, 1.752, 1.30); group.rotation.x = .49; this.machine.add(group);
+        const spin = action === 'bSpin';
+        let button, surface;
+        if (!spin) {
+          this._controlShell(width + .04, .325, .065, chrome, group, .015);
+          this._controlShell(width, .285, .054, keyWell, group, .045);
+          const plastic = this._mat(tone, 0, .27); plastic.emissive.set(tone); plastic.emissiveIntensity = .18;
+          button = this._controlShell(width - .045, .247, .095, plastic, group, .08);
+          const c = this._canvas(160, 112), ctx = c.getContext('2d');
+          const glow = ctx.createLinearGradient(0, 0, 0, 112); glow.addColorStop(0, '#fff8dc'); glow.addColorStop(.18, tone); glow.addColorStop(.72, tone); glow.addColorStop(1, shade);
+          ctx.fillStyle = glow; ctx.fillRect(0, 0, 160, 112);
+          ctx.strokeStyle = shade; ctx.lineWidth = 3; ctx.strokeRect(2, 2, 156, 108);
+          ctx.fillStyle = '#fffbea'; ctx.fillRect(6, 5, 148, 4); ctx.fillStyle = shade; ctx.fillRect(6, 102, 148, 4);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink;
+          ctx.font = 'bold 18px Arial,sans-serif'; ctx.fillText(sub, 80, 29);
+          ctx.font = 'bold ' + (main.length === 1 ? 64 : main.length > 4 ? 32 : 38) + 'px Arial,sans-serif'; ctx.fillText(main, 80, 72, 145);
+          surface = this._surface(c, width - .077, .217, 0, .13, 0, null, group);
+          surface.mesh.rotation.x = -Math.PI / 2;
+        } else {
+          this._cylinder(.29, .29, .065, 0, .015, 0, chrome, 16, group);
+          this._cylinder(.266, .266, .055, 0, .048, 0, keyWell, 16, group);
+          const plastic = this._mat(0xc8432b, 0, .24); plastic.emissive.setHex(0xb52f19); plastic.emissiveIntensity = .32;
+          const profile = [[0, -.0475], [.224, -.0475], [.245, -.023], [.245, .018], [.224, .040], [.178, .0475], [0, .0475]].map(([r, y]) => new T.Vector2(r, y));
+          button = new T.Mesh(new T.LatheGeometry(profile, 16), plastic); button.position.y = .08; button.castShadow = button.receiveShadow = true; group.add(button);
+          const c = this._canvas(192, 128), ctx = c.getContext('2d');
+          ctx.clearRect(0, 0, 192, 128);
+          // A printed legend and a short specular strip sit under the domed lens.
+          ctx.fillStyle = 'rgba(255,238,191,.65)'; ctx.beginPath(); ctx.moveTo(21, 10); ctx.lineTo(171, 10); ctx.lineTo(155, 18); ctx.lineTo(37, 18); ctx.closePath(); ctx.fill();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff1cb';
+          ctx.font = 'bold 47px Arial,sans-serif'; ctx.fillText('SPIN', 96, 62, 174);
+          ctx.font = 'bold 18px Arial,sans-serif'; ctx.fillStyle = '#ffcf9b'; ctx.fillText('STOP', 96, 102);
+          surface = this._surface(c, .347, .236, 0, .13, 0, null, group); surface.mesh.rotation.x = -Math.PI / 2;
+          surface.mesh.material.transparent = true; surface.mesh.material.depthWrite = false;
+        }
+        this._interact(button, action); this._interact(surface.mesh, action);
         this.buttons.push({button, label: surface.mesh, action, downUntil: 0});
       });
       this._label('20 LINES · ONE WAY DOWN', 1.82, .075, -.65, 1.57, 1.566, {height: 32, fontSize: 16, bg: '#41382b', color: '#c6af80', border: '#41382b'});
